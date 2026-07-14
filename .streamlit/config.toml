@@ -1,0 +1,7 @@
+[theme]
+# DoorDash-inspired palette: red accent on a clean white canvas
+primaryColor = "#EB1700"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F7F5F3"
+textColor = "#191919"
+font = "sans serif"
