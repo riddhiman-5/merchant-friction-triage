@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Generated database (recreate with: python seed_data.py)
+data/triage.db
+
+# OS
+.DS_Store
+
+# Never commit warehouse credentials
+.env

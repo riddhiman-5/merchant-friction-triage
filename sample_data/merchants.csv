@@ -1,0 +1,13 @@
+merchant_id,name,category,city,monthly_orders,avg_order_value,months_on_platform,order_trend_pct
+M001,Tony's Pizzeria,Pizza,Chicago,850,28.5,26,4.0
+M002,Golden Dragon,Chinese,Chicago,620,32.0,18,1.5
+M003,Burrito Bros,Mexican,Chicago,940,21.75,31,6.2
+M004,Saigon Street,Vietnamese,Evanston,410,26.0,14,-2.0
+M005,Mama Rosa's,Pizza,Chicago,380,30.25,9,-18.5
+M006,The Wok Shop,Chinese,Oak Park,150,24.5,4,-32.0
+M007,Casa Miguel,Mexican,Chicago,720,23.0,22,-8.0
+M008,Pho Real,Vietnamese,Chicago,530,27.5,16,2.8
+M009,Slice of Heaven,Pizza,Evanston,95,25.0,3,-41.0
+M010,Dragon Palace,Chinese,Chicago,1100,35.0,38,-12.4
+M011,Taco Loco,Mexican,Oak Park,210,19.5,7,-25.0
+M012,Little Hanoi,Vietnamese,Evanston,340,29.0,12,0.5
