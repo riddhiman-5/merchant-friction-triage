@@ -2,8 +2,8 @@
 
 A decision-support tool for a delivery platform's merchant strategy team. It flags which merchants are showing signs of frustration — order errors, payout delays, app issues, slow support — **before** it turns into churn, and helps the team decide what to fix first and whether a struggling merchant is worth investing in or worth an honest offboarding conversation.
 
-> **Note:** This is a portfolio demonstration project, not a claim to replace any real internal system. It exists to show how I think about the problem using SQL, Python, and a dashboard — and it's built to accept real data through three paths: CSV upload, a REST API, or a data warehouse connector.
-
+> **Note:** This is a portfolio demonstration project, not a claim to replace any real internal system.
+> 
 ## The business problem
 
 Merchant churn on a delivery platform is rarely sudden. A merchant who leaves usually spent months accumulating friction first: a payout that arrived late, an order that got refunded because the app dropped an item, a support ticket that sat open for a week. Each incident is small; the pattern is the signal. Most teams see the pattern only in the exit interview.
