@@ -34,11 +34,37 @@ st.set_page_config(
     layout="wide",
 )
 
-st.title("🚨 Merchant Friction & Retention Triage")
-st.caption(
-    "Flags merchants showing signs of frustration **before** it becomes churn, "
-    "and helps decide what to fix first. Portfolio demonstration project."
-)
+# ------------------------------------------------- custom look & feel (CSS)
+st.markdown("""
+<style>
+/* KPI metrics as cards */
+[data-testid="stMetric"] {
+    background: #FFFFFF;
+    border: 1px solid #EFECEA;
+    border-left: 5px solid #EB1700;
+    border-radius: 14px;
+    padding: 14px 18px;
+    box-shadow: 0 2px 10px rgba(25, 25, 25, 0.06);
+}
+/* Bolder tab labels */
+[data-testid="stTabs"] button p { font-weight: 600; }
+/* Hero banner */
+.hero {
+    background: linear-gradient(120deg, #EB1700 0%, #C21300 55%, #8F0E00 100%);
+    color: #FFFFFF;
+    padding: 26px 30px;
+    border-radius: 16px;
+    margin-bottom: 14px;
+}
+.hero h1 { color: #FFFFFF; margin: 0; font-size: 1.9rem; }
+.hero p  { color: #FFD9D2; margin: 6px 0 0 0; font-size: 0.95rem; }
+</style>
+<div class="hero">
+  <h1>🚨 Merchant Friction &amp; Retention Triage</h1>
+  <p>Spot merchant frustration before it becomes churn — and know what to fix
+  first, in dollars. Portfolio demonstration project.</p>
+</div>
+""", unsafe_allow_html=True)
 
 # ---------------------------------------------------------------- data source
 st.sidebar.header("Data source")
@@ -182,24 +208,41 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs(
 # ---------------------------------------------------------- tab 1: ranking
 with tab1:
     st.subheader("Merchants ranked by friction score (0–100)")
+    view = st.radio("View", ["🏆 Ranking", "💸 Revenue-at-risk map"],
+                    horizontal=True, label_visibility="collapsed")
 
-    fig = px.bar(
-        scored.sort_values("friction_score"),   # smallest at bottom
-        x="friction_score", y="name",
-        orientation="h",
-        color="risk_tier",
-        color_discrete_map=TIER_COLORS,
-        text="friction_score",
-        hover_data=["category", "city", "issue_count",
-                    "unresolved_count", "order_trend_pct"],
-        labels={"friction_score": "Friction score", "name": "",
-                "risk_tier": "Risk tier"},
-    )
-    fig.add_vline(x=70, line_dash="dash", line_color="#D63031",
-                  annotation_text="High risk")
-    fig.update_layout(height=480, margin=dict(l=0, r=0, t=10, b=0),
-                      legend_title_text="")
-    st.plotly_chart(fig, width="stretch")
+    if view == "💸 Revenue-at-risk map":
+        # Treemap: box AREA = dollars at risk, COLOR = friction score.
+        # Big dark boxes = the expensive problems.
+        fig = px.treemap(
+            scored, path=["category", "name"], values="revenue_at_risk_monthly",
+            color="friction_score", color_continuous_scale="Reds",
+            range_color=[0, 100],
+            hover_data=["risk_tier", "monthly_orders"],
+        )
+        fig.update_layout(height=480, margin=dict(l=0, r=0, t=10, b=0),
+                          coloraxis_colorbar_title="Friction")
+        st.plotly_chart(fig, width="stretch")
+        st.caption("Box size = monthly revenue at risk. Color = friction score. "
+                   "Big and dark = fix first.")
+    else:
+        fig = px.bar(
+            scored.sort_values("friction_score"),   # smallest at bottom
+            x="friction_score", y="name",
+            orientation="h",
+            color="risk_tier",
+            color_discrete_map=TIER_COLORS,
+            text="friction_score",
+            hover_data=["category", "city", "issue_count",
+                        "unresolved_count", "order_trend_pct"],
+            labels={"friction_score": "Friction score", "name": "",
+                    "risk_tier": "Risk tier"},
+        )
+        fig.add_vline(x=70, line_dash="dash", line_color="#D63031",
+                      annotation_text="High risk")
+        fig.update_layout(height=480, margin=dict(l=0, r=0, t=10, b=0),
+                          legend_title_text="")
+        st.plotly_chart(fig, width="stretch")
 
     show = scored[["merchant_id", "name", "category", "city", "friction_score",
                    "risk_tier", "issue_count", "unresolved_count",
@@ -318,6 +361,61 @@ with tab4:
     d1.metric("Monthly revenue", f"${row['monthly_revenue']:,.0f}")
     d2.metric("Churn probability", f"{row['churn_probability']:.0%}")
     d3.metric("💸 Revenue at risk /mo", f"${row['revenue_at_risk_monthly']:,.0f}")
+
+    # --- Gauge + friction fingerprint -------------------------------------
+    g1, g2 = st.columns([2, 3])
+    with g1:
+        tier_color = TIER_COLORS.get(row["risk_tier"], "#B2BEC3")
+        gauge = go.Figure(go.Indicator(
+            mode="gauge+number",
+            value=float(row["friction_score"]),
+            number={"suffix": " / 100"},
+            title={"text": "Friction score"},
+            gauge={
+                "axis": {"range": [0, 100]},
+                "bar": {"color": tier_color, "thickness": 0.35},
+                "steps": [
+                    {"range": [0, 40], "color": "#E8F8EF"},
+                    {"range": [40, 70], "color": "#FDF3E0"},
+                    {"range": [70, 100], "color": "#FDEAEA"},
+                ],
+                "threshold": {"line": {"color": "#D63031", "width": 3},
+                              "value": 70},
+            },
+        ))
+        gauge.update_layout(height=280, margin=dict(l=30, r=30, t=40, b=10))
+        st.plotly_chart(gauge, width="stretch")
+
+    with g2:
+        # Friction fingerprint: the five score components vs healthy peers.
+        # Shows WHY the score is high, not just that it is.
+        comp_cols = ["comp_frequency", "comp_severity", "comp_unresolved",
+                     "comp_resolution", "comp_trend"]
+        comp_labels = ["Issue frequency", "Severity", "Open backlog",
+                       "Slow resolution", "Order decline"]
+        peers_fp = scored[(scored["category"] == row["category"])
+                          & (scored["merchant_id"] != mid)
+                          & (scored["friction_score"] < 40)]
+        if peers_fp.empty:
+            peers_fp = scored[scored["merchant_id"] != mid]
+        radar = go.Figure()
+        radar.add_trace(go.Scatterpolar(
+            r=[row[c] for c in comp_cols], theta=comp_labels,
+            fill="toself", name=row["name"],
+            line_color="#EB1700", fillcolor="rgba(235, 23, 0, 0.25)"))
+        radar.add_trace(go.Scatterpolar(
+            r=[peers_fp[c].mean() for c in comp_cols], theta=comp_labels,
+            fill="toself", name="Healthy peers",
+            line_color="#27AE60", fillcolor="rgba(39, 174, 96, 0.15)"))
+        radar.update_layout(
+            polar=dict(radialaxis=dict(range=[0, 100], showticklabels=False)),
+            height=280, margin=dict(l=60, r=60, t=30, b=30),
+            legend=dict(orientation="h", yanchor="bottom", y=-0.2),
+        )
+        st.plotly_chart(radar, width="stretch")
+        st.caption("**Friction fingerprint** — each axis is one scoring "
+                   "component (0–100). The red shape spiking past the green "
+                   "one shows exactly where this merchant hurts.")
 
     driver = models.merchant_main_driver(issues, mid)
     if driver:

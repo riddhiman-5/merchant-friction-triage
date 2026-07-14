@@ -124,6 +124,14 @@ def compute_friction_scores(merchants: pd.DataFrame, issues: pd.DataFrame) -> pd
 
     trend = (-m["order_trend_pct"] / CAPS["trend_drop_pct"]).clip(0, 1)
 
+    # Expose the components (0-100 each) so the UI can show WHY a merchant
+    # scores high — e.g. the "friction fingerprint" radar chart.
+    m["comp_frequency"] = (100 * freq).round(1)
+    m["comp_severity"] = (100 * sev).round(1)
+    m["comp_unresolved"] = (100 * unres).round(1)
+    m["comp_resolution"] = (100 * res).round(1)
+    m["comp_trend"] = (100 * trend).round(1)
+
     m["friction_score"] = (
         100 * (WEIGHTS["frequency"] * freq
                + WEIGHTS["severity"] * sev
