@@ -13,3 +13,4 @@ data/triage.db
 
 # Never commit warehouse credentials
 .env
+*.db-journal
