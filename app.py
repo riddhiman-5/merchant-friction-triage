@@ -21,6 +21,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import models
+import warehouse_connector
 
 DB_PATH = Path(__file__).parent / "data" / "triage.db"
 
@@ -41,7 +42,8 @@ st.caption(
 
 # ---------------------------------------------------------------- data source
 st.sidebar.header("Data source")
-source = st.sidebar.radio("Choose input", ["Sample data", "Upload CSVs"])
+source = st.sidebar.radio(
+    "Choose input", ["Sample data", "Upload CSVs", "Connect warehouse"])
 
 
 @st.cache_data  # re-loading the DB on every widget click would be wasteful
@@ -59,7 +61,7 @@ if source == "Sample data":
         import seed_data
         seed_data.main()
     merchants, issues = load_sample()
-else:
+elif source == "Upload CSVs":
     st.sidebar.markdown(
         "**merchants.csv** needs: `" + ", ".join(models.REQUIRED_MERCHANT_COLS) + "`\n\n"
         "**issues.csv** needs: `" + ", ".join(models.REQUIRED_ISSUE_COLS) + "`"
@@ -73,6 +75,47 @@ else:
     issues = pd.read_csv(i_file)
     problems = (models.validate_columns(merchants, models.REQUIRED_MERCHANT_COLS, "merchants.csv")
                 + models.validate_columns(issues, models.REQUIRED_ISSUE_COLS, "issues.csv"))
+    if problems:
+        for p in problems:
+            st.error(p)
+        st.stop()
+
+else:  # Connect warehouse — bring your own Snowflake credentials
+    st.sidebar.caption(
+        "🔒 Credentials are used only for this session to run the queries — "
+        "never stored, logged, or written to disk."
+    )
+    with st.sidebar.form("warehouse_form"):
+        account = st.text_input("Account", placeholder="abc-xy12345")
+        user = st.text_input("User")
+        password = st.text_input("Password", type="password")
+        warehouse = st.text_input("Warehouse")
+        database = st.text_input("Database")
+        schema = st.text_input("Schema")
+        submitted = st.form_submit_button("Connect & fetch")
+
+    if submitted:
+        try:
+            with st.spinner("Connecting to Snowflake..."):
+                wh_merchants, wh_issues = warehouse_connector.fetch_merchants_and_issues({
+                    "account": account, "user": user, "password": password,
+                    "warehouse": warehouse, "database": database, "schema": schema,
+                })
+            # Keep the DATA for the session; the credentials are gone after this block
+            st.session_state["warehouse_data"] = (wh_merchants, wh_issues)
+        except Exception as e:
+            st.error(f"Connection failed: {e}")
+            st.stop()
+
+    if "warehouse_data" not in st.session_state:
+        st.info("Enter your Snowflake credentials in the sidebar and click "
+                "**Connect & fetch**. Your warehouse needs `merchants` and "
+                "`issues` tables matching the schema in the README.")
+        st.stop()
+
+    merchants, issues = st.session_state["warehouse_data"]
+    problems = (models.validate_columns(merchants, models.REQUIRED_MERCHANT_COLS, "warehouse merchants table")
+                + models.validate_columns(issues, models.REQUIRED_ISSUE_COLS, "warehouse issues table"))
     if problems:
         for p in problems:
             st.error(p)

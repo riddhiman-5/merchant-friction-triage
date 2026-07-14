@@ -1,30 +1,33 @@
 """
-Snowflake warehouse connector — DOCUMENTED TEMPLATE, INTENTIONALLY INACTIVE.
+Snowflake warehouse connector — the third data path (after CSV upload and API).
 
-This shows the third data path (CSV upload and API being the other two):
-pulling merchants and issues straight from a data warehouse. It is NOT
-wired into app.py or api.py and will raise immediately unless real
-credentials are provided via environment variables:
+Two ways to supply credentials:
 
-    SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER, SNOWFLAKE_PASSWORD,
-    SNOWFLAKE_WAREHOUSE, SNOWFLAKE_DATABASE, SNOWFLAKE_SCHEMA
+1. In the dashboard: the "Connect warehouse" option in app.py's sidebar
+   passes a config dict straight to fetch_merchants_and_issues(). The
+   credentials live only in memory for that session — never written to
+   disk, never logged, never committed.
 
-Also requires:  pip install snowflake-connector-python
+2. Via environment variables (for scheduled/headless use):
+       SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER, SNOWFLAKE_PASSWORD,
+       SNOWFLAKE_WAREHOUSE, SNOWFLAKE_DATABASE, SNOWFLAKE_SCHEMA
 
-Usage (once credentials exist):
+Requires:  pip install snowflake-connector-python
+(imported lazily — the rest of the app runs fine without it installed)
+
+Usage:
     from warehouse_connector import fetch_merchants_and_issues
-    merchants, issues = fetch_merchants_and_issues()
-    scored = models.compute_friction_scores(merchants, issues)
+    merchants, issues = fetch_merchants_and_issues()          # env vars
+    merchants, issues = fetch_merchants_and_issues(config)    # UI dict
 """
 
 import os
 
 import pandas as pd
 
-REQUIRED_ENV_VARS = [
-    "SNOWFLAKE_ACCOUNT", "SNOWFLAKE_USER", "SNOWFLAKE_PASSWORD",
-    "SNOWFLAKE_WAREHOUSE", "SNOWFLAKE_DATABASE", "SNOWFLAKE_SCHEMA",
-]
+REQUIRED_KEYS = ["account", "user", "password", "warehouse", "database", "schema"]
+
+ENV_VAR_MAP = {key: f"SNOWFLAKE_{key.upper()}" for key in REQUIRED_KEYS}
 
 MERCHANTS_QUERY = """
 SELECT merchant_id, name, category, city, monthly_orders,
@@ -39,38 +42,49 @@ FROM issues
 """
 
 
-def _check_configured() -> None:
-    missing = [v for v in REQUIRED_ENV_VARS if not os.environ.get(v)]
+def _resolve_config(config: dict | None) -> dict:
+    """Use the explicit config if given, otherwise fall back to env vars."""
+    if config is None:
+        config = {k: os.environ.get(v) for k, v in ENV_VAR_MAP.items()}
+    missing = [k for k in REQUIRED_KEYS if not config.get(k)]
     if missing:
         raise RuntimeError(
-            "Snowflake connector is not configured. Missing environment "
-            f"variables: {missing}. This is a template — see the module "
-            "docstring for setup instructions."
+            f"Snowflake connection is missing: {missing}. Provide them in the "
+            "dashboard form, or set the SNOWFLAKE_* environment variables "
+            "(see the module docstring)."
         )
+    return config
 
 
-def _get_connection():
-    _check_configured()
-    import snowflake.connector  # imported lazily; not a hard dependency
+def _get_connection(config: dict | None = None):
+    cfg = _resolve_config(config)
+    try:
+        import snowflake.connector  # imported lazily; optional dependency
+    except ModuleNotFoundError as exc:
+        raise RuntimeError(
+            "The snowflake-connector-python package is not installed. "
+            "Run: pip install snowflake-connector-python"
+        ) from exc
 
     return snowflake.connector.connect(
-        account=os.environ["SNOWFLAKE_ACCOUNT"],
-        user=os.environ["SNOWFLAKE_USER"],
-        password=os.environ["SNOWFLAKE_PASSWORD"],
-        warehouse=os.environ["SNOWFLAKE_WAREHOUSE"],
-        database=os.environ["SNOWFLAKE_DATABASE"],
-        schema=os.environ["SNOWFLAKE_SCHEMA"],
+        account=cfg["account"],
+        user=cfg["user"],
+        password=cfg["password"],
+        warehouse=cfg["warehouse"],
+        database=cfg["database"],
+        schema=cfg["schema"],
     )
 
 
-def fetch_merchants_and_issues() -> tuple[pd.DataFrame, pd.DataFrame]:
+def fetch_merchants_and_issues(config: dict | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Pull both tables from Snowflake as DataFrames ready for models.py."""
-    conn = _get_connection()
+    conn = _get_connection(config)
     try:
         merchants = pd.read_sql(MERCHANTS_QUERY, conn)
         issues = pd.read_sql(ISSUES_QUERY, conn)
     finally:
         conn.close()
+    # Snowflake returns UPPERCASE column names; models.py expects lowercase
     merchants.columns = merchants.columns.str.lower()
     issues.columns = issues.columns.str.lower()
     return merchants, issues
