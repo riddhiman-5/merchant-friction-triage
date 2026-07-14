@@ -1,0 +1,114 @@
+review_id,merchant_id,rating,review_text,created_at
+R0001,M001,5,Consistently great — my go-to spot for delivery.,2026-05-26T06:34:40
+R0002,M001,4,"Perfect order, everything exactly as requested.",2026-02-06T21:56:48
+R0003,M001,4,Consistently great — my go-to spot for delivery.,2026-02-16T20:43:09
+R0004,M001,5,Consistently great — my go-to spot for delivery.,2026-06-03T03:05:44
+R0005,M001,5,Delicious and the driver was right on time.,2026-05-24T03:53:47
+R0006,M001,2,"Food was cold and soggy. Driver got lost, so late.",2026-03-20T04:58:10
+R0007,M001,5,"Amazing food, arrived hot and fresh. Will order again!",2026-06-22T09:16:01
+R0008,M001,4,"Food quality is excellent, five stars every time.",2026-01-21T17:43:40
+R0009,M001,4,"Food quality is excellent, five stars every time.",2026-04-26T05:53:21
+R0010,M001,5,"Perfect order, everything exactly as requested.",2026-03-26T12:30:07
+R0011,M001,5,"Food quality is excellent, five stars every time.",2026-06-09T00:11:48
+R0012,M001,2,Order arrived over an hour late and completely cold.,2026-04-10T23:11:50
+R0013,M001,4,Delicious and the driver was right on time.,2026-04-26T19:55:17
+R0014,M001,5,"Food quality is excellent, five stars every time.",2026-05-17T20:11:37
+R0015,M002,5,"Food quality is excellent, five stars every time.",2026-05-18T16:05:18
+R0016,M002,5,Delicious and the driver was right on time.,2026-04-04T19:01:09
+R0017,M002,3,"Fine, but portions have been getting smaller lately.",2026-03-13T19:01:02
+R0018,M002,5,"Perfect order, everything exactly as requested.",2026-04-05T22:50:13
+R0019,M002,2,Wrong order AGAIN. Missing two items and no refund yet.,2026-04-27T01:58:32
+R0020,M002,5,"Perfect order, everything exactly as requested.",2026-04-24T22:51:45
+R0021,M002,5,Consistently great — my go-to spot for delivery.,2026-03-17T02:21:08
+R0022,M002,5,"Amazing food, arrived hot and fresh. Will order again!",2026-02-16T12:49:41
+R0023,M002,5,Consistently great — my go-to spot for delivery.,2026-02-18T15:46:51
+R0024,M002,3,Food was decent but delivery took longer than expected.,2026-05-30T04:55:54
+R0025,M003,4,"Perfect order, everything exactly as requested.",2026-04-29T20:20:12
+R0026,M003,4,"Perfect order, everything exactly as requested.",2026-04-15T12:55:51
+R0027,M003,3,Food was decent but delivery took longer than expected.,2026-02-03T05:54:31
+R0028,M003,4,"Perfect order, everything exactly as requested.",2026-06-03T20:38:01
+R0029,M003,5,"Amazing food, arrived hot and fresh. Will order again!",2026-04-04T06:09:35
+R0030,M003,4,"Perfect order, everything exactly as requested.",2026-06-19T03:57:01
+R0031,M003,5,"Perfect order, everything exactly as requested.",2026-03-25T08:49:15
+R0032,M003,5,"Food quality is excellent, five stars every time.",2026-04-24T05:07:49
+R0033,M003,3,"Fine, but portions have been getting smaller lately.",2026-04-23T11:16:32
+R0034,M003,5,"Food quality is excellent, five stars every time.",2026-04-17T06:56:47
+R0035,M003,3,"Fine, but portions have been getting smaller lately.",2026-06-29T03:54:24
+R0036,M003,5,Delicious and the driver was right on time.,2026-05-16T19:18:10
+R0037,M003,4,Consistently great — my go-to spot for delivery.,2026-06-01T15:16:33
+R0038,M003,4,"Amazing food, arrived hot and fresh. Will order again!",2026-04-29T18:30:10
+R0039,M003,5,"Perfect order, everything exactly as requested.",2026-07-01T21:16:54
+R0040,M004,5,"Food quality is excellent, five stars every time.",2026-01-24T16:29:33
+R0041,M004,2,Support was rude when I reported a missing item.,2026-07-11T23:26:44
+R0042,M004,3,"Fine, but portions have been getting smaller lately.",2026-02-10T06:21:46
+R0043,M004,5,"Food quality is excellent, five stars every time.",2026-03-01T05:26:52
+R0044,M004,3,Okay overall. One item was missing from the bag though.,2026-04-16T15:20:29
+R0045,M004,3,"Fine, but portions have been getting smaller lately.",2026-07-07T20:05:04
+R0046,M005,3,"Fine, but portions have been getting smaller lately.",2026-03-05T09:41:31
+R0047,M005,4,"Food quality is excellent, five stars every time.",2026-04-08T10:10:48
+R0048,M005,4,"Amazing food, arrived hot and fresh. Will order again!",2026-03-19T23:31:21
+R0049,M005,2,Wrong order AGAIN. Missing two items and no refund yet.,2026-07-04T00:45:08
+R0050,M005,3,Okay overall. One item was missing from the bag though.,2026-04-22T15:23:13
+R0051,M005,3,"Fine, but portions have been getting smaller lately.",2026-05-24T05:23:05
+R0052,M006,5,Delicious and the driver was right on time.,2026-04-04T16:16:10
+R0053,M006,1,"Food was cold and soggy. Driver got lost, so late.",2026-06-16T08:23:48
+R0054,M006,1,"Waited 90 minutes, then got someone else's order. Unacceptable.",2026-07-09T08:09:12
+R0055,M006,1,The app glitched and double-charged me. Still waiting on support.,2026-06-24T21:34:16
+R0056,M006,1,The app glitched and double-charged me. Still waiting on support.,2026-03-22T05:58:52
+R0057,M006,2,"Waited 90 minutes, then got someone else's order. Unacceptable.",2026-05-30T03:12:38
+R0058,M007,3,Food was decent but delivery took longer than expected.,2026-02-23T19:22:52
+R0059,M007,2,Order arrived over an hour late and completely cold.,2026-03-31T10:44:44
+R0060,M007,5,"Perfect order, everything exactly as requested.",2026-01-25T12:13:03
+R0061,M007,1,Order arrived over an hour late and completely cold.,2026-03-10T05:38:02
+R0062,M007,3,Food was decent but delivery took longer than expected.,2026-02-20T12:10:59
+R0063,M007,3,Food was decent but delivery took longer than expected.,2026-05-11T21:11:16
+R0064,M007,3,"Good food, but the app showed the wrong delivery time.",2026-06-30T16:32:13
+R0065,M007,3,Food was decent but delivery took longer than expected.,2026-02-10T22:59:54
+R0066,M007,4,"Perfect order, everything exactly as requested.",2026-01-22T01:13:54
+R0067,M007,3,"Fine, but portions have been getting smaller lately.",2026-03-08T10:10:38
+R0068,M007,3,"Good food, but the app showed the wrong delivery time.",2026-03-24T18:48:56
+R0069,M007,5,"Perfect order, everything exactly as requested.",2026-04-26T01:32:50
+R0070,M008,5,Delicious and the driver was right on time.,2026-02-10T13:48:55
+R0071,M008,4,Delicious and the driver was right on time.,2026-02-05T05:17:15
+R0072,M008,3,"Fine, but portions have been getting smaller lately.",2026-04-02T00:42:04
+R0073,M008,5,"Amazing food, arrived hot and fresh. Will order again!",2026-04-15T13:14:04
+R0074,M008,5,Consistently great — my go-to spot for delivery.,2026-05-10T12:26:49
+R0075,M008,5,"Food quality is excellent, five stars every time.",2026-03-09T12:29:23
+R0076,M008,4,"Food quality is excellent, five stars every time.",2026-01-24T07:53:54
+R0077,M008,3,"Fine, but portions have been getting smaller lately.",2026-04-16T13:50:41
+R0078,M009,3,"Fine, but portions have been getting smaller lately.",2026-05-16T13:07:36
+R0079,M009,1,Order arrived over an hour late and completely cold.,2026-06-16T20:17:17
+R0080,M009,1,"Food was cold and soggy. Driver got lost, so late.",2026-05-14T22:33:23
+R0081,M009,2,Support was rude when I reported a missing item.,2026-04-15T07:58:13
+R0082,M009,3,"Good food, but the app showed the wrong delivery time.",2026-05-11T11:28:37
+R0083,M009,2,Wrong order AGAIN. Missing two items and no refund yet.,2026-07-02T07:03:15
+R0084,M010,1,"Late, wrong items, cold food. Three strikes — never again.",2026-04-08T02:42:13
+R0085,M010,4,Consistently great — my go-to spot for delivery.,2026-06-04T07:11:12
+R0086,M010,3,"Good food, but the app showed the wrong delivery time.",2026-01-18T12:30:05
+R0087,M010,5,Consistently great — my go-to spot for delivery.,2026-05-09T10:25:48
+R0088,M010,3,Okay overall. One item was missing from the bag though.,2026-05-24T22:20:01
+R0089,M010,5,Consistently great — my go-to spot for delivery.,2026-03-20T20:29:14
+R0090,M010,4,"Amazing food, arrived hot and fresh. Will order again!",2026-04-01T06:35:43
+R0091,M010,3,"Fine, but portions have been getting smaller lately.",2026-05-13T01:06:09
+R0092,M010,5,"Perfect order, everything exactly as requested.",2026-06-22T14:39:24
+R0093,M010,2,Order arrived over an hour late and completely cold.,2026-03-31T17:53:32
+R0094,M010,4,Consistently great — my go-to spot for delivery.,2026-02-17T20:06:32
+R0095,M010,4,Consistently great — my go-to spot for delivery.,2026-06-21T19:54:26
+R0096,M010,4,"Food quality is excellent, five stars every time.",2026-05-05T22:40:16
+R0097,M010,5,"Food quality is excellent, five stars every time.",2026-01-16T19:36:03
+R0098,M010,3,Food was decent but delivery took longer than expected.,2026-03-25T21:48:03
+R0099,M010,4,Consistently great — my go-to spot for delivery.,2026-05-26T15:51:19
+R0100,M010,1,Wrong order AGAIN. Missing two items and no refund yet.,2026-04-05T05:24:59
+R0101,M010,2,Support was rude when I reported a missing item.,2026-03-11T15:14:12
+R0102,M011,1,Wrong order AGAIN. Missing two items and no refund yet.,2026-05-22T11:04:35
+R0103,M011,2,Order arrived over an hour late and completely cold.,2026-03-11T23:46:10
+R0104,M011,4,"Perfect order, everything exactly as requested.",2026-06-22T11:41:46
+R0105,M011,1,"Food was cold and soggy. Driver got lost, so late.",2026-02-15T01:34:04
+R0106,M011,1,"Waited 90 minutes, then got someone else's order. Unacceptable.",2026-05-18T23:16:29
+R0107,M011,3,"Good food, but the app showed the wrong delivery time.",2026-04-25T10:10:19
+R0108,M012,5,"Perfect order, everything exactly as requested.",2026-01-25T07:02:17
+R0109,M012,5,"Perfect order, everything exactly as requested.",2026-06-28T15:11:49
+R0110,M012,2,"Late, wrong items, cold food. Three strikes — never again.",2026-05-16T08:04:54
+R0111,M012,4,Consistently great — my go-to spot for delivery.,2026-01-21T20:24:18
+R0112,M012,4,Delicious and the driver was right on time.,2026-03-31T21:13:05
+R0113,M012,4,"Perfect order, everything exactly as requested.",2026-04-11T03:18:23

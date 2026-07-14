@@ -14,3 +14,7 @@ data/triage.db
 # Never commit warehouse credentials
 .env
 *.db-journal
+
+# Environment-specific agent/skill symlinks (installed by local tools)
+.agents/
+.claude/

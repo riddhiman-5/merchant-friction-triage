@@ -168,3 +168,82 @@ def test_peer_benchmark_unknown_merchant():
     merchants = make_merchants([["M1", "Solo", "Pizza", "Chicago", 100, 25.0, 10, 0.0]])
     bench = models.peer_benchmark(merchants, EMPTY_ISSUES, "NOPE")
     assert "error" in bench
+
+
+# ------------------------------------------------------- revenue at risk
+
+def test_revenue_at_risk_math():
+    # Low tier: 100 orders * $25 * 5% churn = $125/mo at risk
+    merchants = make_merchants([["M1", "Calm Cafe", "Pizza", "Chicago", 100, 25.0, 12, 0.0]])
+    scored = models.compute_friction_scores(merchants, EMPTY_ISSUES)
+    assert scored.loc[0, "churn_probability"] == 0.05
+    assert scored.loc[0, "revenue_at_risk_monthly"] == pytest.approx(125.0)
+
+
+def test_simulate_fix_reports_dollars_protected():
+    # One high-risk merchant whose only issues are payout delays; fixing them
+    # drops the tier, so revenue-at-risk falls and dollars are "protected".
+    merchants = make_merchants([["M1", "On Fire", "Pizza", "Chicago", 100, 20.0, 1, -50.0]])
+    issues = make_issues([
+        [f"I{i}", "M1", "payout_delay", 5, "2026-07-01T10:00:00", None, None]
+        for i in range(6)
+    ])
+    result = models.simulate_fix(merchants, issues, "payout_delay")
+    # before: score 100 (High, 45%) -> 2000 * .45 = 900; after: trend only,
+    # score 20 (Low, 5%) -> 2000 * .05 = 100; protected = 800/mo
+    assert result["revenue_protected_monthly"] == pytest.approx(800.0)
+    assert result["revenue_protected_annual"] == pytest.approx(9600.0)
+
+
+# ------------------------------------------------------- merchant_main_driver
+
+def test_main_driver_picks_dominant_type():
+    issues = make_issues([
+        ["I1", "M1", "payout_delay", 5, "2026-07-01T10:00:00", None, None],
+        ["I2", "M1", "payout_delay", 4, "2026-07-02T10:00:00", None, None],
+        ["I3", "M1", "app_issue", 1, "2026-07-03T10:00:00", "2026-07-03T12:00:00", 2.0],
+    ])
+    driver = models.merchant_main_driver(issues, "M1")
+    assert driver["main_issue_type"] == "payout_delay"
+    assert driver["issue_count"] == 2
+    # contributions: payout 9 + 2*2 = 13, app 1 + 0 = 1 -> 13/14 = 92.9%
+    assert driver["contribution_pct"] == pytest.approx(92.9, abs=0.1)
+
+
+def test_main_driver_none_when_no_issues():
+    assert models.merchant_main_driver(EMPTY_ISSUES, "M1") is None
+
+
+# ------------------------------------------------------- customer voice
+
+def make_reviews(rows):
+    cols = ["review_id", "merchant_id", "rating", "review_text", "created_at"]
+    return pd.DataFrame(rows, columns=cols)
+
+
+def test_review_metrics_math():
+    reviews = make_reviews([
+        ["R1", "M1", 5, "Amazing food!", "2026-07-01T10:00:00"],
+        ["R2", "M1", 1, "Order arrived late and cold.", "2026-07-02T10:00:00"],
+        ["R3", "M1", 3, "Food was okay.", "2026-07-03T10:00:00"],
+        ["R4", "M2", 4, "Pretty good.", "2026-07-04T10:00:00"],
+    ])
+    rm = models.review_metrics(reviews).set_index("merchant_id")
+    assert rm.loc["M1", "review_count"] == 3
+    assert rm.loc["M1", "avg_rating"] == pytest.approx(3.0)
+    assert rm.loc["M1", "pct_negative"] == pytest.approx(33.3, abs=0.1)  # 1 of 3
+    assert rm.loc["M2", "pct_negative"] == 0.0
+
+
+def test_complaint_themes_keyword_matching():
+    reviews = make_reviews([
+        ["R1", "M1", 1, "Arrived LATE and the food was cold.", "2026-07-01T10:00:00"],
+        ["R2", "M1", 2, "Wrong order, missing my drink.", "2026-07-02T10:00:00"],
+        ["R3", "M1", 5, "Late night favorite, love it!", "2026-07-03T10:00:00"],  # positive: ignored
+    ])
+    themes = models.complaint_themes(reviews)
+    found = dict(zip(themes["theme"], themes["mentions"]))
+    assert found["late delivery"] == 1        # only the 1-star mention counts
+    assert found["cold food"] == 1
+    assert found["wrong or missing items"] == 1
+    assert "rude service" not in found

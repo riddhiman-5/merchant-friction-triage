@@ -18,7 +18,11 @@ This tool turns that pattern into a ranked queue. Instead of "who complained lou
 
 **What-If Simulator** — "if we eliminated payout delays entirely, average friction would drop by X points, and here are the three merchants who'd benefit most." Turns a fix into a business case.
 
-**Invest vs. Offboard + Peer Benchmark** — a plain-language triage call per merchant (Invest & fix / Monitor / Consider offboarding conversation), plus a comparison against healthy same-category peers that surfaces the single biggest gap to close first.
+**Invest vs. Offboard + Peer Benchmark** — a plain-language triage call per merchant (Invest & fix / Monitor / Consider offboarding conversation), with the merchant's revenue at risk in dollars, their single biggest friction driver, their worst recent reviews, and a comparison against healthy same-category peers.
+
+**Customer Voice** — star ratings and review text join the ops data: a friction-vs-rating scatter (the early-warning window is high friction with a still-decent rating), complaint themes mined from negative reviews via keyword matching, and the platform's worst recent reviews verbatim.
+
+**Dollars, not points** — every friction tier maps to an estimated churn probability (Low 5% / Medium 20% / High 45%), so the tool reports **revenue at risk in dollars**: per merchant, platform-wide, and in the what-if simulator ("eliminating payout delays protects $X/year"). A real deployment would fit these probabilities against actually-churned merchants.
 
 ## How the friction score works
 
@@ -95,4 +99,4 @@ That's it — the app seeds its own sample database on first run, so nothing els
 1. **Sample data** — bundled, deterministic, run `seed_data.py`.
 2. **CSV upload** — dashboard sidebar, column-validated before running.
 3. **API** — `POST /analyze` with JSON payloads, schema-validated by pydantic.
-4. **Warehouse** — `warehouse_connector.py` is a documented Snowflake template; inactive until credentials are supplied via environment variables.
+4. **Warehouse** — connect *your own* database from the dashboard sidebar: PostgreSQL, MySQL, Snowflake, Redshift, or any SQLAlchemy-compatible engine via a raw connection URL. Credentials are used in-memory for the session only — never stored or logged. Headless use: set the `WAREHOUSE_URL` environment variable.

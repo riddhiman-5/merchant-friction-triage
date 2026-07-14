@@ -6,4 +6,9 @@ fastapi>=0.110
 uvicorn>=0.27
 pydantic>=2.0
 pytest>=8.0
-snowflake-connector-python>=3.7
+sqlalchemy>=2.0
+
+# Optional warehouse drivers — install the one you need:
+# psycopg2-binary        (PostgreSQL / Redshift)
+# pymysql                (MySQL)
+# snowflake-sqlalchemy snowflake-connector-python   (Snowflake)

@@ -1,33 +1,38 @@
 """
-Snowflake warehouse connector — the third data path (after CSV upload and API).
+Warehouse connector — the third data path (after CSV upload and API).
 
-Two ways to supply credentials:
+Works with ANY SQLAlchemy-compatible warehouse: PostgreSQL, MySQL,
+Snowflake, Redshift, SQLite, BigQuery, ... One code path, because every
+engine is addressed the same way — a connection URL:
 
-1. In the dashboard: the "Connect warehouse" option in app.py's sidebar
-   passes a config dict straight to fetch_merchants_and_issues(). The
-   credentials live only in memory for that session — never written to
-   disk, never logged, never committed.
+    postgresql+psycopg2://user:password@host:5432/database
+    mysql+pymysql://user:password@host:3306/database
+    snowflake://user:password@account/database/schema?warehouse=WH
+    sqlite:///data/triage.db                      (yes, even our own sample DB)
 
-2. Via environment variables (for scheduled/headless use):
-       SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER, SNOWFLAKE_PASSWORD,
-       SNOWFLAKE_WAREHOUSE, SNOWFLAKE_DATABASE, SNOWFLAKE_SCHEMA
+Credentials entered in the dashboard live only in memory for that session —
+never stored, logged, or written to disk. For headless use, set the
+WAREHOUSE_URL environment variable instead.
 
-Requires:  pip install snowflake-connector-python
-(imported lazily — the rest of the app runs fine without it installed)
-
-Usage:
-    from warehouse_connector import fetch_merchants_and_issues
-    merchants, issues = fetch_merchants_and_issues()          # env vars
-    merchants, issues = fetch_merchants_and_issues(config)    # UI dict
+The base install ships with SQLAlchemy only. Each engine needs its driver;
+if it's missing, the error tells you exactly what to pip install.
 """
 
 import os
+from urllib.parse import quote_plus
 
 import pandas as pd
 
-REQUIRED_KEYS = ["account", "user", "password", "warehouse", "database", "schema"]
+# Friendly form-based types in the dashboard. "Other" accepts a raw URL,
+# which is what makes this work with ANY warehouse.
+DRIVER_HINTS = {
+    "PostgreSQL": "psycopg2-binary",
+    "Redshift": "psycopg2-binary",
+    "MySQL": "pymysql",
+    "Snowflake": "snowflake-sqlalchemy snowflake-connector-python",
+}
 
-ENV_VAR_MAP = {key: f"SNOWFLAKE_{key.upper()}" for key in REQUIRED_KEYS}
+DEFAULT_PORTS = {"PostgreSQL": 5432, "Redshift": 5439, "MySQL": 3306}
 
 MERCHANTS_QUERY = """
 SELECT merchant_id, name, category, city, monthly_orders,
@@ -42,49 +47,60 @@ FROM issues
 """
 
 
-def _resolve_config(config: dict | None) -> dict:
-    """Use the explicit config if given, otherwise fall back to env vars."""
-    if config is None:
-        config = {k: os.environ.get(v) for k, v in ENV_VAR_MAP.items()}
-    missing = [k for k in REQUIRED_KEYS if not config.get(k)]
-    if missing:
+def build_url(db_type: str, *, user: str = "", password: str = "", host: str = "",
+              port: str = "", database: str = "", account: str = "",
+              schema: str = "", warehouse: str = "") -> str:
+    """Assemble a SQLAlchemy URL from form fields for the supported types.
+
+    Passwords are URL-quoted so special characters (@, :, /) don't break
+    the URL structure.
+    """
+    pw = quote_plus(password)
+    if db_type in ("PostgreSQL", "Redshift"):
+        return f"postgresql+psycopg2://{user}:{pw}@{host}:{port or DEFAULT_PORTS[db_type]}/{database}"
+    if db_type == "MySQL":
+        return f"mysql+pymysql://{user}:{pw}@{host}:{port or DEFAULT_PORTS['MySQL']}/{database}"
+    if db_type == "Snowflake":
+        url = f"snowflake://{user}:{pw}@{account}/{database}"
+        if schema:
+            url += f"/{schema}"
+        if warehouse:
+            url += f"?warehouse={warehouse}"
+        return url
+    raise ValueError(f"Unsupported type '{db_type}' — use a raw SQLAlchemy URL instead.")
+
+
+def fetch_merchants_and_issues(url: str | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Pull the merchants and issues tables from any warehouse via its URL.
+
+    Falls back to the WAREHOUSE_URL environment variable when no URL is given.
+    """
+    url = url or os.environ.get("WAREHOUSE_URL")
+    if not url:
         raise RuntimeError(
-            f"Snowflake connection is missing: {missing}. Provide them in the "
-            "dashboard form, or set the SNOWFLAKE_* environment variables "
-            "(see the module docstring)."
+            "No warehouse URL provided. Enter one in the dashboard, or set "
+            "the WAREHOUSE_URL environment variable."
         )
-    return config
 
-
-def _get_connection(config: dict | None = None):
-    cfg = _resolve_config(config)
     try:
-        import snowflake.connector  # imported lazily; optional dependency
+        from sqlalchemy import create_engine
     except ModuleNotFoundError as exc:
+        raise RuntimeError("SQLAlchemy is not installed. Run: pip install sqlalchemy") from exc
+
+    try:
+        engine = create_engine(url)
+        with engine.connect() as conn:
+            merchants = pd.read_sql(MERCHANTS_QUERY, conn)
+            issues = pd.read_sql(ISSUES_QUERY, conn)
+    except ModuleNotFoundError as exc:
+        # The URL was fine but its driver isn't installed — name the fix.
+        hints = ", ".join(sorted(set(DRIVER_HINTS.values())))
         raise RuntimeError(
-            "The snowflake-connector-python package is not installed. "
-            "Run: pip install snowflake-connector-python"
+            f"Database driver missing for this URL ({exc.name}). "
+            f"Install the driver for your warehouse, e.g.: pip install {hints}"
         ) from exc
 
-    return snowflake.connector.connect(
-        account=cfg["account"],
-        user=cfg["user"],
-        password=cfg["password"],
-        warehouse=cfg["warehouse"],
-        database=cfg["database"],
-        schema=cfg["schema"],
-    )
-
-
-def fetch_merchants_and_issues(config: dict | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Pull both tables from Snowflake as DataFrames ready for models.py."""
-    conn = _get_connection(config)
-    try:
-        merchants = pd.read_sql(MERCHANTS_QUERY, conn)
-        issues = pd.read_sql(ISSUES_QUERY, conn)
-    finally:
-        conn.close()
-    # Snowflake returns UPPERCASE column names; models.py expects lowercase
+    # Some warehouses (Snowflake) return UPPERCASE column names
     merchants.columns = merchants.columns.str.lower()
     issues.columns = issues.columns.str.lower()
     return merchants, issues

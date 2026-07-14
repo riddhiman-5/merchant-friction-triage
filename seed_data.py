@@ -18,6 +18,31 @@ random.seed(42)
 
 ISSUE_TYPES = ["order_error", "payout_delay", "app_issue", "slow_support"]
 
+# Review text pools by rating band. Negative reviews carry complaint-theme
+# keywords (late, wrong, cold, rude, app) that models.complaint_themes() mines.
+GOOD_REVIEWS = [
+    "Amazing food, arrived hot and fresh. Will order again!",
+    "Consistently great — my go-to spot for delivery.",
+    "Delicious and the driver was right on time.",
+    "Perfect order, everything exactly as requested.",
+    "Food quality is excellent, five stars every time.",
+]
+MID_REVIEWS = [
+    "Food was decent but delivery took longer than expected.",
+    "Okay overall. One item was missing from the bag though.",
+    "Good food, but the app showed the wrong delivery time.",
+    "Fine, but portions have been getting smaller lately.",
+]
+BAD_REVIEWS = [
+    "Order arrived over an hour late and completely cold.",
+    "Wrong order AGAIN. Missing two items and no refund yet.",
+    "Food was cold and soggy. Driver got lost, so late.",
+    "Support was rude when I reported a missing item.",
+    "The app glitched and double-charged me. Still waiting on support.",
+    "Late, wrong items, cold food. Three strikes — never again.",
+    "Waited 90 minutes, then got someone else's order. Unacceptable.",
+]
+
 # (id, name, category, city, monthly_orders, aov, months, trend_pct, issue_profile)
 # issue_profile: (n_issues, severity_range, pct_unresolved, resolution_hours_range)
 MERCHANTS = [
@@ -68,12 +93,39 @@ def main() -> None:
             ))
 
     conn.executemany("INSERT INTO issues VALUES (?,?,?,?,?,?,?)", issue_rows)
+
+    # Reviews: rating mix tracks merchant health (order trend as the proxy),
+    # so struggling merchants accumulate 1-2 star complaint reviews.
+    review_rows = []
+    review_n = 0
+    for (mid, name, cat, city, orders, aov, months, trend, profile) in MERCHANTS:
+        n_reviews = max(6, min(20, orders // 60))
+        if trend <= -20:       # struggling: mostly bad reviews
+            weights = [0.55, 0.25, 0.20]
+        elif trend < 0:        # slipping: mixed
+            weights = [0.25, 0.40, 0.35]
+        else:                  # healthy: mostly good
+            weights = [0.08, 0.17, 0.75]
+        for _ in range(n_reviews):
+            review_n += 1
+            band = random.choices(["bad", "mid", "good"], weights=weights)[0]
+            if band == "bad":
+                rating, text = random.randint(1, 2), random.choice(BAD_REVIEWS)
+            elif band == "mid":
+                rating, text = 3, random.choice(MID_REVIEWS)
+            else:
+                rating, text = random.randint(4, 5), random.choice(GOOD_REVIEWS)
+            created = now - timedelta(days=random.uniform(1, min(months, 6) * 30))
+            review_rows.append((f"R{review_n:04d}", mid, rating, text,
+                                created.isoformat(timespec="seconds")))
+    conn.executemany("INSERT INTO reviews VALUES (?,?,?,?,?)", review_rows)
     conn.commit()
 
     n_m = conn.execute("SELECT COUNT(*) FROM merchants").fetchone()[0]
     n_i = conn.execute("SELECT COUNT(*) FROM issues").fetchone()[0]
+    n_r = conn.execute("SELECT COUNT(*) FROM reviews").fetchone()[0]
     conn.close()
-    print(f"Created {DB_PATH} with {n_m} merchants and {n_i} issues.")
+    print(f"Created {DB_PATH} with {n_m} merchants, {n_i} issues, {n_r} reviews.")
 
 
 if __name__ == "__main__":

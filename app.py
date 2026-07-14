@@ -46,13 +46,20 @@ source = st.sidebar.radio(
     "Choose input", ["Sample data", "Upload CSVs", "Connect warehouse"])
 
 
+EMPTY_REVIEWS = pd.DataFrame(columns=models.REQUIRED_REVIEW_COLS)
+
+
 @st.cache_data  # re-loading the DB on every widget click would be wasteful
-def load_sample() -> tuple[pd.DataFrame, pd.DataFrame]:
+def load_sample() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     conn = sqlite3.connect(DB_PATH)
     merchants = pd.read_sql("SELECT * FROM merchants", conn)
     issues = pd.read_sql("SELECT * FROM issues", conn)
+    try:
+        reviews = pd.read_sql("SELECT * FROM reviews", conn)
+    except Exception:  # older DB seeded before the reviews table existed
+        reviews = EMPTY_REVIEWS
     conn.close()
-    return merchants, issues
+    return merchants, issues, reviews
 
 
 if source == "Sample data":
@@ -60,7 +67,10 @@ if source == "Sample data":
         # Self-seed on first run (e.g. fresh clone or Streamlit Cloud deploy)
         import seed_data
         seed_data.main()
-    merchants, issues = load_sample()
+    merchants, issues, reviews = load_sample()
+    if reviews.empty:
+        st.sidebar.warning("Your sample DB predates reviews — run "
+                           "`python seed_data.py` to refresh it.")
 elif source == "Upload CSVs":
     st.sidebar.markdown(
         "**merchants.csv** needs: `" + ", ".join(models.REQUIRED_MERCHANT_COLS) + "`\n\n"
@@ -68,52 +78,82 @@ elif source == "Upload CSVs":
     )
     m_file = st.sidebar.file_uploader("merchants.csv", type="csv")
     i_file = st.sidebar.file_uploader("issues.csv", type="csv")
+    r_file = st.sidebar.file_uploader("reviews.csv (optional)", type="csv")
     if not (m_file and i_file):
         st.info("Upload both merchants.csv and issues.csv in the sidebar to begin.")
         st.stop()
     merchants = pd.read_csv(m_file)
     issues = pd.read_csv(i_file)
+    reviews = pd.read_csv(r_file) if r_file else EMPTY_REVIEWS
     problems = (models.validate_columns(merchants, models.REQUIRED_MERCHANT_COLS, "merchants.csv")
                 + models.validate_columns(issues, models.REQUIRED_ISSUE_COLS, "issues.csv"))
+    if r_file:
+        problems += models.validate_columns(reviews, models.REQUIRED_REVIEW_COLS, "reviews.csv")
     if problems:
         for p in problems:
             st.error(p)
         st.stop()
 
-else:  # Connect warehouse — bring your own Snowflake credentials
+else:  # Connect warehouse — bring your own database, any engine
     st.sidebar.caption(
         "🔒 Credentials are used only for this session to run the queries — "
         "never stored, logged, or written to disk."
     )
+    db_type = st.sidebar.selectbox(
+        "Warehouse type",
+        ["PostgreSQL", "MySQL", "Snowflake", "Redshift", "Other (SQLAlchemy URL)"],
+    )
+
     with st.sidebar.form("warehouse_form"):
-        account = st.text_input("Account", placeholder="abc-xy12345")
-        user = st.text_input("User")
-        password = st.text_input("Password", type="password")
-        warehouse = st.text_input("Warehouse")
-        database = st.text_input("Database")
-        schema = st.text_input("Schema")
+        if db_type == "Other (SQLAlchemy URL)":
+            st.caption("Any SQLAlchemy URL works, e.g. "
+                       "`sqlite:///data/triage.db` or "
+                       "`postgresql+psycopg2://user:pass@host:5432/db`")
+            raw_url = st.text_input("Connection URL", type="password")
+        elif db_type == "Snowflake":
+            account = st.text_input("Account", placeholder="abc-xy12345")
+            user = st.text_input("User")
+            password = st.text_input("Password", type="password")
+            warehouse = st.text_input("Warehouse")
+            database = st.text_input("Database")
+            schema = st.text_input("Schema")
+        else:  # PostgreSQL / MySQL / Redshift share the same shape
+            host = st.text_input("Host", placeholder="db.mycompany.com")
+            port = st.text_input(
+                "Port", placeholder=str(warehouse_connector.DEFAULT_PORTS[db_type]))
+            database = st.text_input("Database")
+            user = st.text_input("User")
+            password = st.text_input("Password", type="password")
         submitted = st.form_submit_button("Connect & fetch")
 
     if submitted:
         try:
-            with st.spinner("Connecting to Snowflake..."):
-                wh_merchants, wh_issues = warehouse_connector.fetch_merchants_and_issues({
-                    "account": account, "user": user, "password": password,
-                    "warehouse": warehouse, "database": database, "schema": schema,
-                })
-            # Keep the DATA for the session; the credentials are gone after this block
+            if db_type == "Other (SQLAlchemy URL)":
+                url = raw_url
+            elif db_type == "Snowflake":
+                url = warehouse_connector.build_url(
+                    db_type, user=user, password=password, account=account,
+                    database=database, schema=schema, warehouse=warehouse)
+            else:
+                url = warehouse_connector.build_url(
+                    db_type, user=user, password=password, host=host,
+                    port=port, database=database)
+            with st.spinner(f"Connecting to {db_type}..."):
+                wh_merchants, wh_issues = warehouse_connector.fetch_merchants_and_issues(url)
+            # Keep the DATA for the session; the credentials/URL are gone after this block
             st.session_state["warehouse_data"] = (wh_merchants, wh_issues)
         except Exception as e:
             st.error(f"Connection failed: {e}")
             st.stop()
 
     if "warehouse_data" not in st.session_state:
-        st.info("Enter your Snowflake credentials in the sidebar and click "
-                "**Connect & fetch**. Your warehouse needs `merchants` and "
+        st.info("Pick your warehouse type in the sidebar, enter credentials, and "
+                "click **Connect & fetch**. Your warehouse needs `merchants` and "
                 "`issues` tables matching the schema in the README.")
         st.stop()
 
     merchants, issues = st.session_state["warehouse_data"]
+    reviews = EMPTY_REVIEWS  # reviews table optional for warehouse sources
     problems = (models.validate_columns(merchants, models.REQUIRED_MERCHANT_COLS, "warehouse merchants table")
                 + models.validate_columns(issues, models.REQUIRED_ISSUE_COLS, "warehouse issues table"))
     if problems:
@@ -124,18 +164,19 @@ else:  # Connect warehouse — bring your own Snowflake credentials
 scored = models.compute_friction_scores(merchants, issues)
 
 # ------------------------------------------------------------------ KPI row
-k1, k2, k3, k4 = st.columns(4)
+k1, k2, k3, k4, k5 = st.columns(5)
 k1.metric("Merchants", len(scored))
 k2.metric("🔴 High risk (≥70)", int((scored["friction_score"] >= 70).sum()))
 k3.metric("Open issues", int(scored["unresolved_count"].sum()))
 k4.metric("Avg friction score", f"{scored['friction_score'].mean():.1f}")
+k5.metric("💸 Revenue at risk /mo", f"${scored['revenue_at_risk_monthly'].sum():,.0f}")
 
 st.divider()
 
 # --------------------------------------------------------------------- tabs
-tab1, tab2, tab3, tab4 = st.tabs(
+tab1, tab2, tab3, tab4, tab5 = st.tabs(
     ["📊 Risk Ranking", "🔍 Root Cause", "🔮 What-If Simulator",
-     "⚖️ Invest vs. Offboard"]
+     "⚖️ Invest vs. Offboard", "💬 Customer Voice"]
 )
 
 # ---------------------------------------------------------- tab 1: ranking
@@ -162,7 +203,7 @@ with tab1:
 
     show = scored[["merchant_id", "name", "category", "city", "friction_score",
                    "risk_tier", "issue_count", "unresolved_count",
-                   "order_trend_pct", "monthly_orders"]]
+                   "order_trend_pct", "monthly_orders", "revenue_at_risk_monthly"]]
     st.dataframe(
         show, width="stretch", hide_index=True,
         column_config={
@@ -170,6 +211,8 @@ with tab1:
                 "Friction score", min_value=0, max_value=100, format="%.1f"),
             "order_trend_pct": st.column_config.NumberColumn(
                 "Order trend", format="%.1f%%"),
+            "revenue_at_risk_monthly": st.column_config.NumberColumn(
+                "Revenue at risk /mo", format="$%.0f"),
         },
     )
 
@@ -214,11 +257,22 @@ with tab3:
         pick = st.selectbox("Issue type to eliminate", types)
         result = models.simulate_fix(merchants, issues, pick)
 
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3, c4 = st.columns(4)
         c1.metric("Avg score before", result["avg_score_before"])
         c2.metric("Avg score after", result["avg_score_after"],
                   delta=-result["avg_improvement"], delta_color="inverse")
         c3.metric("Merchants affected", result["merchants_affected"])
+        c4.metric("💸 Revenue protected /yr",
+                  f"${result['revenue_protected_annual']:,.0f}")
+
+        if result["revenue_protected_monthly"] > 0:
+            st.success(
+                f"Eliminating **{pick}** would move "
+                f"${result['revenue_protected_monthly']:,.0f}/mo "
+                f"(${result['revenue_protected_annual']:,.0f}/yr) of merchant "
+                f"revenue out of the at-risk column — that's the budget case "
+                f"for this fix."
+            )
 
         # Per-merchant before/after — shows WHO benefits, not just the average
         after = models.compute_friction_scores(
@@ -260,6 +314,29 @@ with tab4:
     else:
         st.warning(f"### 🟡 {rec['recommendation']}\n{rec['rationale']}")
 
+    d1, d2, d3 = st.columns(3)
+    d1.metric("Monthly revenue", f"${row['monthly_revenue']:,.0f}")
+    d2.metric("Churn probability", f"{row['churn_probability']:.0%}")
+    d3.metric("💸 Revenue at risk /mo", f"${row['revenue_at_risk_monthly']:,.0f}")
+
+    driver = models.merchant_main_driver(issues, mid)
+    if driver:
+        st.info(
+            f"**Main friction driver: {driver['main_issue_type']}** — "
+            f"{driver['contribution_pct']:.0f}% of this merchant's friction "
+            f"({driver['issue_count']} issues, {driver['unresolved_count']} still open). "
+            f"If you fix one thing for {row['name']}, fix this."
+        )
+
+    # This merchant's worst recent reviews — the customer side of the story
+    mine = reviews[reviews["merchant_id"] == mid]
+    if not mine.empty:
+        worst = mine.sort_values(["rating", "created_at"]).head(3)
+        st.markdown(f"**What {row['name']}'s customers are saying "
+                    f"(avg {mine['rating'].mean():.1f}⭐, worst first):**")
+        for _, rv in worst.iterrows():
+            st.markdown(f"> {'⭐' * int(rv['rating'])} — *\"{rv['review_text']}\"*")
+
     st.divider()
     st.subheader("Peer benchmark")
     bench = models.peer_benchmark(merchants, issues, mid)
@@ -289,3 +366,53 @@ with tab4:
             st.info(f"**Biggest gap: {bench['biggest_gap_type']}** — "
                     f"{g['target_rate']}/mo vs {g['peer_rate']}/mo for peers. "
                     f"Fix this first.")
+
+# ------------------------------------------------------ tab 5: customer voice
+with tab5:
+    st.subheader("What customers are saying — and does it match the ops data?")
+    if reviews.empty:
+        st.info("No reviews in this data source. Sample data includes them; "
+                "CSV uploads can add a reviews.csv.")
+    else:
+        rm = models.review_metrics(reviews)
+        merged = scored.merge(rm, on="merchant_id", how="left")
+
+        c1, c2 = st.columns([3, 2])
+        with c1:
+            # The money chart: operational friction vs customer rating.
+            fig = px.scatter(
+                merged.dropna(subset=["avg_rating"]),
+                x="friction_score", y="avg_rating",
+                color="risk_tier", color_discrete_map=TIER_COLORS,
+                size="monthly_orders", hover_name="name",
+                labels={"friction_score": "Friction score (ops data)",
+                        "avg_rating": "Avg customer rating",
+                        "risk_tier": "Risk tier"},
+            )
+            fig.update_layout(height=420, margin=dict(l=0, r=0, t=10, b=0))
+            st.plotly_chart(fig, width="stretch")
+            st.caption("Each bubble is a merchant (size = order volume). "
+                       "High friction + still-decent rating = the early-warning "
+                       "window where intervention is cheapest.")
+        with c2:
+            themes = models.complaint_themes(reviews)
+            if themes.empty:
+                st.info("No negative reviews to mine for themes.")
+            else:
+                fig = px.bar(
+                    themes, x="mentions", y="theme", orientation="h",
+                    text="pct_of_negative_reviews",
+                    labels={"mentions": "Mentions in negative reviews", "theme": ""},
+                )
+                fig.update_traces(marker_color="#EB1700",
+                                  texttemplate="%{text}%", textposition="outside")
+                fig.update_layout(height=420, margin=dict(l=0, r=0, t=10, b=0),
+                                  yaxis=dict(autorange="reversed"))
+                st.plotly_chart(fig, width="stretch")
+
+        st.markdown("**Lowest-rated recent reviews across the platform:**")
+        worst = reviews.sort_values(["rating", "created_at"]).head(5).merge(
+            merchants[["merchant_id", "name"]], on="merchant_id")
+        for _, rv in worst.iterrows():
+            st.markdown(f"> {'⭐' * int(rv['rating'])} **{rv['name']}** — "
+                        f"*\"{rv['review_text']}\"*")

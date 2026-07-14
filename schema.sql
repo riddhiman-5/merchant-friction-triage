@@ -1,6 +1,7 @@
 -- Merchant Friction & Retention Triage Tool
 -- SQLite schema: two tables, merchants and issues.
 
+DROP TABLE IF EXISTS reviews;
 DROP TABLE IF EXISTS issues;
 DROP TABLE IF EXISTS merchants;
 
@@ -27,3 +28,13 @@ CREATE TABLE issues (
 
 CREATE INDEX idx_issues_merchant ON issues(merchant_id);
 CREATE INDEX idx_issues_type ON issues(issue_type);
+
+CREATE TABLE reviews (
+    review_id   TEXT PRIMARY KEY,
+    merchant_id TEXT NOT NULL REFERENCES merchants(merchant_id),
+    rating      INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    review_text TEXT NOT NULL,
+    created_at  TEXT NOT NULL                -- ISO timestamp
+);
+
+CREATE INDEX idx_reviews_merchant ON reviews(merchant_id);

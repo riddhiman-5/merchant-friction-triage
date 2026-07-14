@@ -46,6 +46,23 @@ REQUIRED_ISSUE_COLS = [
     "issue_id", "merchant_id", "issue_type", "severity",
     "reported_at", "resolved_at", "resolution_hours",
 ]
+REQUIRED_REVIEW_COLS = [
+    "review_id", "merchant_id", "rating", "review_text", "created_at",
+]
+
+# Friction score -> estimated churn probability over the next quarter.
+# Deliberately a simple, explainable tier mapping (a real version would be
+# fit against actually-churned merchants).
+CHURN_PROBABILITY = {"Low": 0.05, "Medium": 0.20, "High": 0.45}
+
+# Complaint themes mined from negative review text (case-insensitive keywords).
+COMPLAINT_THEMES = {
+    "late delivery": ["late", "waited", "an hour", "90 minutes", "slow"],
+    "wrong or missing items": ["wrong", "missing", "someone else's", "incorrect"],
+    "cold food": ["cold", "soggy", "stale"],
+    "rude service": ["rude", "unprofessional", "attitude"],
+    "app or billing problems": ["app", "glitch", "charged", "refund"],
+}
 
 
 def validate_columns(df: pd.DataFrame, required: list[str], label: str) -> list[str]:
@@ -120,6 +137,11 @@ def compute_friction_scores(merchants: pd.DataFrame, issues: pd.DataFrame) -> pd
         labels=["Low", "Medium", "High"],
     ).astype(str)
 
+    # The financial layer: friction -> churn probability -> dollars at stake.
+    m["monthly_revenue"] = m["monthly_orders"] * m["avg_order_value"]
+    m["churn_probability"] = m["risk_tier"].map(CHURN_PROBABILITY)
+    m["revenue_at_risk_monthly"] = (m["monthly_revenue"] * m["churn_probability"]).round(0)
+
     return m.sort_values("friction_score", ascending=False).reset_index(drop=True)
 
 
@@ -180,6 +202,10 @@ def simulate_fix(merchants: pd.DataFrame, issues: pd.DataFrame, issue_type: str)
                  .head(3)[["merchant_id", "name", "improvement"]]
                  .to_dict("records"))
 
+    # Dollar impact: how much revenue-at-risk does this fix take off the table?
+    rar_before = float(before["revenue_at_risk_monthly"].sum())
+    rar_after = float(after["revenue_at_risk_monthly"].sum())
+
     return {
         "issue_type": issue_type,
         "avg_score_before": round(avg_before, 1),
@@ -187,6 +213,10 @@ def simulate_fix(merchants: pd.DataFrame, issues: pd.DataFrame, issue_type: str)
         "avg_improvement": round(avg_before - avg_after, 1),
         "merchants_affected": affected,
         "top_beneficiaries": top,
+        "revenue_at_risk_before_monthly": round(rar_before, 0),
+        "revenue_at_risk_after_monthly": round(rar_after, 0),
+        "revenue_protected_monthly": round(rar_before - rar_after, 0),
+        "revenue_protected_annual": round((rar_before - rar_after) * 12, 0),
     }
 
 
@@ -306,3 +336,79 @@ def peer_benchmark(merchants: pd.DataFrame, issues: pd.DataFrame, target_merchan
         "biggest_gap_type": biggest,
         "summary": summary,
     }
+
+
+# ---------------------------------------------------------------------------
+# 6. Per-merchant main friction driver
+# ---------------------------------------------------------------------------
+
+def merchant_main_driver(issues: pd.DataFrame, merchant_id: str) -> dict | None:
+    """Which single issue type drives most of THIS merchant's friction.
+
+    Uses the same contribution formula as issue_type_breakdown
+    (total severity + 2 x unresolved), scoped to one merchant.
+    Returns None if the merchant has no issues.
+    """
+    mine = issues[issues["merchant_id"] == merchant_id]
+    if mine.empty:
+        return None
+
+    breakdown = issue_type_breakdown(mine)
+    top = breakdown.iloc[0]
+    return {
+        "merchant_id": merchant_id,
+        "main_issue_type": top["issue_type"],
+        "contribution_pct": float(top["pct_of_total"]),
+        "issue_count": int(top["issue_count"]),
+        "unresolved_count": int(top["unresolved_count"]),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 7. Customer voice: review metrics + complaint themes
+# ---------------------------------------------------------------------------
+
+def review_metrics(reviews: pd.DataFrame) -> pd.DataFrame:
+    """Per-merchant rating summary: volume, average, % negative (1-2 stars)."""
+    if reviews.empty:
+        return pd.DataFrame(columns=["merchant_id", "review_count", "avg_rating",
+                                     "pct_negative"])
+    r = reviews.copy()
+    out = r.groupby("merchant_id").agg(
+        review_count=("review_id", "count"),
+        avg_rating=("rating", "mean"),
+    ).reset_index()
+    neg = r[r["rating"] <= 2].groupby("merchant_id").size()
+    out["pct_negative"] = (100 * out["merchant_id"].map(neg).fillna(0)
+                           / out["review_count"]).round(1)
+    out["avg_rating"] = out["avg_rating"].round(2)
+    return out
+
+
+def complaint_themes(reviews: pd.DataFrame, merchant_id: str | None = None) -> pd.DataFrame:
+    """Mine negative reviews (rating <= 3) for complaint themes.
+
+    Simple keyword matching — deliberately explainable over clever. Each
+    negative review can count toward multiple themes.
+    """
+    if reviews.empty:
+        return pd.DataFrame(columns=["theme", "mentions", "pct_of_negative_reviews"])
+
+    r = reviews if merchant_id is None else reviews[reviews["merchant_id"] == merchant_id]
+    negative = r[r["rating"] <= 3]
+    if negative.empty:
+        return pd.DataFrame(columns=["theme", "mentions", "pct_of_negative_reviews"])
+
+    text = negative["review_text"].str.lower()
+    rows = []
+    for theme, keywords in COMPLAINT_THEMES.items():
+        hits = text.apply(lambda t: any(k in t for k in keywords)).sum()
+        if hits:
+            rows.append({"theme": theme, "mentions": int(hits),
+                         "pct_of_negative_reviews": round(100 * hits / len(negative), 1)})
+
+    return (pd.DataFrame(rows)
+              .sort_values("mentions", ascending=False)
+              .reset_index(drop=True)
+            if rows else
+            pd.DataFrame(columns=["theme", "mentions", "pct_of_negative_reviews"]))

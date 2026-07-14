@@ -78,6 +78,7 @@ def analyze(payload: AnalyzeRequest):
     results = []
     for _, row in scored.iterrows():
         rec = models.retain_or_invest_recommendation(row)
+        driver = models.merchant_main_driver(issues, row["merchant_id"])
         results.append({
             "merchant_id": row["merchant_id"],
             "name": row["name"],
@@ -85,6 +86,9 @@ def analyze(payload: AnalyzeRequest):
             "risk_tier": row["risk_tier"],
             "issue_count": int(row["issue_count"]),
             "unresolved_count": int(row["unresolved_count"]),
+            "churn_probability": float(row["churn_probability"]),
+            "revenue_at_risk_monthly": float(row["revenue_at_risk_monthly"]),
+            "main_friction_driver": driver["main_issue_type"] if driver else None,
             "recommendation": rec["recommendation"],
             "rationale": rec["rationale"],
         })
