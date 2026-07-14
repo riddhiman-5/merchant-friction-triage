@@ -18,10 +18,20 @@ from pathlib import Path
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+import plotly.io as pio
 import streamlit as st
 
 import models
 import warehouse_connector
+
+# All charts inherit a dark, transparent-background template so they sit on
+# the app's dark panels instead of bringing their own white rectangles.
+_dark = go.layout.Template(pio.templates["plotly_dark"])
+_dark.layout.paper_bgcolor = "rgba(0,0,0,0)"
+_dark.layout.plot_bgcolor = "rgba(0,0,0,0)"
+_dark.layout.font.family = "Inter, sans-serif"
+pio.templates["mp_dark"] = _dark
+pio.templates.default = "mp_dark"
 
 DB_PATH = Path(__file__).parent / "data" / "triage.db"
 
@@ -37,32 +47,128 @@ st.set_page_config(
 # ------------------------------------------------- custom look & feel (CSS)
 st.markdown("""
 <style>
-/* KPI metrics as cards */
-[data-testid="stMetric"] {
-    background: #FFFFFF;
-    border: 1px solid #EFECEA;
-    border-left: 5px solid #EB1700;
-    border-radius: 14px;
-    padding: 14px 18px;
-    box-shadow: 0 2px 10px rgba(25, 25, 25, 0.06);
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+html, body, [class*="st-"], [data-testid="stAppViewContainer"] * {
+    font-family: 'Inter', -apple-system, sans-serif;
 }
-/* Bolder tab labels */
-[data-testid="stTabs"] button p { font-weight: 600; }
-/* Hero banner */
+/* ...but NOT the icon font, or icons render as literal text like "arrow_down" */
+[data-testid="stIconMaterial"], [data-testid="stExpanderToggleIcon"],
+.material-symbols-rounded, [class*="material-symbols"] {
+    font-family: 'Material Symbols Rounded' !important;
+}
+/* Hide Streamlit chrome so it reads as a product, not a script */
+#MainMenu, footer { visibility: hidden; }
+header[data-testid="stHeader"] { background: transparent; }
+.block-container { padding-top: 1.0rem; max-width: 1250px; }
+
+/* Dark console background */
+[data-testid="stAppViewContainer"] {
+    background: radial-gradient(1000px 500px at 80% -10%, #16233C 0%, transparent 60%),
+                linear-gradient(180deg, #0A101E 0%, #0B1220 100%);
+}
+
+/* Navbar */
+.navbar {
+    display: flex; align-items: center; justify-content: space-between;
+    background: #121A2C; border: 1px solid #223049; border-radius: 16px;
+    padding: 12px 20px; margin-bottom: 12px;
+}
+.brand { display: flex; gap: 12px; align-items: center; }
+.logo {
+    width: 40px; height: 40px; border-radius: 11px; color: #FFF;
+    background: linear-gradient(135deg, #FF4438, #B31200);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 19px;
+}
+.brand-name { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em;
+              color: #E7ECF5; line-height: 1.1; }
+.brand-sub  { color: #93A0B4; font-size: 0.78rem; }
+.navchips { display: flex; gap: 8px; }
+.chip {
+    background: #0E1626; border: 1px solid #223049; border-radius: 999px;
+    padding: 6px 14px; font-size: 0.75rem; font-weight: 600; color: #93A0B4;
+}
+.chip-live { color: #3DDC84; border-color: #1E4030; }
+
+/* Hero: dark panel with a red glow, like a SaaS console header */
 .hero {
-    background: linear-gradient(120deg, #EB1700 0%, #C21300 55%, #8F0E00 100%);
-    color: #FFFFFF;
-    padding: 26px 30px;
-    border-radius: 16px;
-    margin-bottom: 14px;
+    background: radial-gradient(900px 260px at 15% -60%, rgba(255,68,56,0.28), transparent),
+                #121A2C;
+    border: 1px solid #223049;
+    color: #E7ECF5; padding: 24px 28px; border-radius: 16px; margin-bottom: 14px;
 }
-.hero h1 { color: #FFFFFF; margin: 0; font-size: 1.9rem; }
-.hero p  { color: #FFD9D2; margin: 6px 0 0 0; font-size: 0.95rem; }
+.hero h1 { color: #FFFFFF; margin: 0; font-size: 1.7rem; font-weight: 800;
+           letter-spacing: -0.02em; }
+.hero p  { color: #93A0B4; margin: 6px 0 0 0; font-size: 0.92rem; }
+
+/* KPI cards (custom HTML, icon-card style) */
+.kpi-row { display: flex; gap: 14px; margin: 4px 0 10px 0; }
+.kpi {
+    flex: 1; background: #121A2C; border: 1px solid #223049;
+    border-radius: 16px; padding: 18px 16px; text-align: center;
+}
+.kpi-icon {
+    width: 46px; height: 46px; border-radius: 50%; margin: 0 auto 10px auto;
+    display: flex; align-items: center; justify-content: center; font-size: 20px;
+    background: rgba(255,68,56,0.12);
+}
+.kpi-value { font-size: 1.7rem; font-weight: 800; color: #FFFFFF; line-height: 1.1; }
+.kpi-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em;
+             text-transform: uppercase; color: #93A0B4; margin-top: 6px; }
+
+/* Streamlit metrics used inside tabs -> dark panels */
+[data-testid="stMetric"] {
+    background: #121A2C; border: 1px solid #223049;
+    border-left: 5px solid #FF4438; border-radius: 14px;
+    padding: 14px 18px;
+}
+
+/* Tabs as pills */
+[data-testid="stTabs"] [data-baseweb="tab-list"] { gap: 6px; }
+[data-testid="stTabs"] [data-baseweb="tab"] {
+    background: #121A2C; border: 1px solid #223049;
+    border-radius: 999px; padding: 6px 16px;
+}
+[data-testid="stTabs"] [aria-selected="true"] {
+    background: #FF4438 !important; border-color: #FF4438 !important; }
+[data-testid="stTabs"] [aria-selected="true"] p { color: #FFFFFF !important; }
+[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+[data-testid="stTabs"] [data-baseweb="tab-border"] { display: none; }
+[data-testid="stTabs"] button p { font-weight: 600; font-size: 0.86rem; }
+
+/* Sidebar */
+[data-testid="stSidebar"] { background: #0E1626; border-right: 1px solid #223049; }
+
+/* Footer */
+.appfooter {
+    text-align: center; color: #93A0B4; font-size: 0.8rem;
+    margin-top: 30px; padding: 16px; border-top: 1px solid #223049;
+}
+.appfooter a { color: #FF4438; text-decoration: none; font-weight: 600; }
 </style>
+
+<div class="navbar">
+  <div class="brand">
+    <div class="logo">M</div>
+    <div>
+      <div class="brand-name">MerchantPulse</div>
+      <div class="brand-sub">Friction &amp; Retention Triage</div>
+    </div>
+  </div>
+  <div class="navchips">
+    <span class="chip chip-live">● Live demo</span>
+    <span class="chip">SQL</span>
+    <span class="chip">Python</span>
+    <span class="chip">Streamlit</span>
+    <span class="chip">FastAPI</span>
+  </div>
+</div>
+
 <div class="hero">
-  <h1>🚨 Merchant Friction &amp; Retention Triage</h1>
-  <p>Spot merchant frustration before it becomes churn — and know what to fix
-  first, in dollars. Portfolio demonstration project.</p>
+  <h1>Spot merchant frustration before it becomes churn.</h1>
+  <p>Friction scoring, root-cause analysis, and invest-vs-offboard calls —
+  with every decision priced in dollars. Portfolio demonstration project.</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -187,27 +293,74 @@ else:  # Connect warehouse — bring your own database, any engine
             st.error(p)
         st.stop()
 
-scored = models.compute_friction_scores(merchants, issues)
+# ---------------------------------------------- interactive scoring weights
+with st.sidebar.expander("⚖️ Scoring weights — make it YOUR model"):
+    st.caption("Drag to re-weight the score components. The whole dashboard "
+               "recalculates live. Weights auto-normalize to 100%.")
+    user_weights = {
+        "frequency": st.slider("Issue frequency", 0, 50,
+                               int(models.WEIGHTS["frequency"] * 100)),
+        "severity": st.slider("Severity", 0, 50,
+                              int(models.WEIGHTS["severity"] * 100)),
+        "unresolved": st.slider("Open backlog", 0, 50,
+                                int(models.WEIGHTS["unresolved"] * 100)),
+        "resolution": st.slider("Slow resolution", 0, 50,
+                                int(models.WEIGHTS["resolution"] * 100)),
+        "trend": st.slider("Order decline", 0, 50,
+                           int(models.WEIGHTS["trend"] * 100)),
+    }
+
+scored = models.compute_friction_scores(merchants, issues, user_weights)
 
 # ------------------------------------------------------------------ KPI row
-k1, k2, k3, k4, k5 = st.columns(5)
-k1.metric("Merchants", len(scored))
-k2.metric("🔴 High risk (≥70)", int((scored["friction_score"] >= 70).sum()))
-k3.metric("Open issues", int(scored["unresolved_count"].sum()))
-k4.metric("Avg friction score", f"{scored['friction_score'].mean():.1f}")
-k5.metric("💸 Revenue at risk /mo", f"${scored['revenue_at_risk_monthly'].sum():,.0f}")
+def kpi_card(icon: str, value: str, label: str) -> str:
+    return (f'<div class="kpi"><div class="kpi-icon">{icon}</div>'
+            f'<div class="kpi-value">{value}</div>'
+            f'<div class="kpi-label">{label}</div></div>')
 
-st.divider()
+
+st.markdown(
+    '<div class="kpi-row">'
+    + kpi_card("🏪", f"{len(scored)}", "Merchants monitored")
+    + kpi_card("🚨", f"{int((scored['friction_score'] >= 70).sum())}", "High risk (≥70)")
+    + kpi_card("🧾", f"{int(scored['unresolved_count'].sum())}", "Open issues")
+    + kpi_card("📊", f"{scored['friction_score'].mean():.1f}", "Avg friction score")
+    + kpi_card("💸", f"${scored['revenue_at_risk_monthly'].sum():,.0f}", "Revenue at risk / mo")
+    + '</div>',
+    unsafe_allow_html=True,
+)
 
 # --------------------------------------------------------------------- tabs
-tab1, tab2, tab3, tab4, tab5 = st.tabs(
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
     ["📊 Risk Ranking", "🔍 Root Cause", "🔮 What-If Simulator",
-     "⚖️ Invest vs. Offboard", "💬 Customer Voice"]
+     "⚖️ Invest vs. Offboard", "💬 Customer Voice", "📋 Action Plan"]
 )
 
 # ---------------------------------------------------------- tab 1: ranking
 with tab1:
     st.subheader("Merchants ranked by friction score (0–100)")
+
+    # Live search + filters, like any real web app
+    f1, f2, f3 = st.columns([2, 1.5, 1.5])
+    query = f1.text_input("🔎 Search merchants", placeholder="Type a name...",
+                          label_visibility="collapsed")
+    cats = f2.multiselect("Category", sorted(scored["category"].unique()),
+                          placeholder="All categories")
+    tiers = f3.multiselect("Risk tier", ["High", "Medium", "Low"],
+                           placeholder="All risk tiers")
+
+    view_df = scored
+    if query:
+        view_df = view_df[view_df["name"].str.contains(query, case=False)]
+    if cats:
+        view_df = view_df[view_df["category"].isin(cats)]
+    if tiers:
+        view_df = view_df[view_df["risk_tier"].isin(tiers)]
+
+    if view_df.empty:
+        st.warning("No merchants match those filters.")
+        st.stop()
+
     view = st.radio("View", ["🏆 Ranking", "💸 Revenue-at-risk map"],
                     horizontal=True, label_visibility="collapsed")
 
@@ -215,7 +368,7 @@ with tab1:
         # Treemap: box AREA = dollars at risk, COLOR = friction score.
         # Big dark boxes = the expensive problems.
         fig = px.treemap(
-            scored, path=["category", "name"], values="revenue_at_risk_monthly",
+            view_df, path=["category", "name"], values="revenue_at_risk_monthly",
             color="friction_score", color_continuous_scale="Reds",
             range_color=[0, 100],
             hover_data=["risk_tier", "monthly_orders"],
@@ -227,7 +380,7 @@ with tab1:
                    "Big and dark = fix first.")
     else:
         fig = px.bar(
-            scored.sort_values("friction_score"),   # smallest at bottom
+            view_df.sort_values("friction_score"),   # smallest at bottom
             x="friction_score", y="name",
             orientation="h",
             color="risk_tier",
@@ -244,9 +397,9 @@ with tab1:
                           legend_title_text="")
         st.plotly_chart(fig, width="stretch")
 
-    show = scored[["merchant_id", "name", "category", "city", "friction_score",
-                   "risk_tier", "issue_count", "unresolved_count",
-                   "order_trend_pct", "monthly_orders", "revenue_at_risk_monthly"]]
+    show = view_df[["merchant_id", "name", "category", "city", "friction_score",
+                    "risk_tier", "issue_count", "unresolved_count",
+                    "order_trend_pct", "monthly_orders", "revenue_at_risk_monthly"]]
     st.dataframe(
         show, width="stretch", hide_index=True,
         column_config={
@@ -298,7 +451,7 @@ with tab3:
         st.info("No issues to simulate.")
     else:
         pick = st.selectbox("Issue type to eliminate", types)
-        result = models.simulate_fix(merchants, issues, pick)
+        result = models.simulate_fix(merchants, issues, pick, user_weights)
 
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Avg score before", result["avg_score_before"])
@@ -319,7 +472,7 @@ with tab3:
 
         # Per-merchant before/after — shows WHO benefits, not just the average
         after = models.compute_friction_scores(
-            merchants, issues[issues["issue_type"] != pick])
+            merchants, issues[issues["issue_type"] != pick], user_weights)
         compare = scored[["name", "friction_score"]].merge(
             after[["merchant_id", "name", "friction_score"]],
             on="name", suffixes=(" (before)", " (after)"))
@@ -375,9 +528,9 @@ with tab4:
                 "axis": {"range": [0, 100]},
                 "bar": {"color": tier_color, "thickness": 0.35},
                 "steps": [
-                    {"range": [0, 40], "color": "#E8F8EF"},
-                    {"range": [40, 70], "color": "#FDF3E0"},
-                    {"range": [70, 100], "color": "#FDEAEA"},
+                    {"range": [0, 40], "color": "rgba(39, 174, 96, 0.18)"},
+                    {"range": [40, 70], "color": "rgba(243, 156, 18, 0.18)"},
+                    {"range": [70, 100], "color": "rgba(214, 48, 49, 0.20)"},
                 ],
                 "threshold": {"line": {"color": "#D63031", "width": 3},
                               "value": 70},
@@ -514,3 +667,86 @@ with tab5:
         for _, rv in worst.iterrows():
             st.markdown(f"> {'⭐' * int(rv['rating'])} **{rv['name']}** — "
                         f"*\"{rv['review_text']}\"*")
+
+# -------------------------------------------------------- tab 6: action plan
+with tab6:
+    st.subheader("This week's ops brief — written by the data")
+
+    # 1. The single best systemic fix: simulate every issue type, keep the
+    #    one that protects the most revenue.
+    all_types = sorted(issues["issue_type"].unique()) if not issues.empty else []
+    best_fix = None
+    for t in all_types:
+        sim = models.simulate_fix(merchants, issues, t, user_weights)
+        if best_fix is None or sim["revenue_protected_annual"] > best_fix["revenue_protected_annual"]:
+            best_fix = sim
+
+    # 2. Merchants to act on, from the recommendation logic
+    recs = [models.retain_or_invest_recommendation(r) for _, r in scored.iterrows()]
+    by_id = scored.set_index("merchant_id")
+    save_list = [r for r in recs if r["recommendation"] == "Invest & fix"]
+    save_list.sort(key=lambda r: -by_id.loc[r["merchant_id"], "revenue_at_risk_monthly"])
+    offboard_list = [r for r in recs
+                     if r["recommendation"] == "Consider offboarding conversation"]
+
+    lines = [f"# Merchant Ops Brief — {pd.Timestamp.now():%B %d, %Y}", ""]
+
+    if best_fix and best_fix["revenue_protected_annual"] > 0:
+        st.error(
+            f"**#1 systemic fix: {best_fix['issue_type']}** — eliminating it "
+            f"protects **${best_fix['revenue_protected_annual']:,.0f}/yr** of "
+            f"revenue at risk across {best_fix['merchants_affected']} merchants."
+        )
+        lines += [f"## #1 systemic fix: {best_fix['issue_type']}",
+                  f"Protects ${best_fix['revenue_protected_annual']:,.0f}/yr "
+                  f"across {best_fix['merchants_affected']} merchants.", ""]
+
+    if save_list:
+        st.markdown("#### 🟢 Save these merchants (highest dollars first)")
+        lines.append("## Save these merchants")
+        for r in save_list[:3]:
+            row = by_id.loc[r["merchant_id"]]
+            driver = models.merchant_main_driver(issues, r["merchant_id"])
+            fix = f" Start with **{driver['main_issue_type']}**." if driver else ""
+            st.success(f"**{row['name']}** — ${row['revenue_at_risk_monthly']:,.0f}/mo "
+                       f"at risk (score {row['friction_score']:.0f}).{fix}")
+            lines.append(f"- {row['name']}: ${row['revenue_at_risk_monthly']:,.0f}/mo "
+                         f"at risk, start with "
+                         f"{driver['main_issue_type'] if driver else 'top issues'}")
+        lines.append("")
+
+    if offboard_list:
+        st.markdown("#### 🔴 Honest-conversation list")
+        lines.append("## Consider offboarding conversation")
+        for r in offboard_list:
+            row = by_id.loc[r["merchant_id"]]
+            st.warning(f"**{row['name']}** — score {row['friction_score']:.0f}, "
+                       f"${row['monthly_revenue']:,.0f}/mo revenue, "
+                       f"{row['months_on_platform']:.0f} months on platform.")
+            lines.append(f"- {row['name']}: score {row['friction_score']:.0f}, "
+                         f"${row['monthly_revenue']:,.0f}/mo")
+        lines.append("")
+
+    total_rar = scored["revenue_at_risk_monthly"].sum()
+    lines += ["## Platform snapshot",
+              f"- Total revenue at risk: ${total_rar:,.0f}/mo",
+              f"- High-risk merchants: {int((scored['friction_score'] >= 70).sum())}",
+              f"- Open issues: {int(scored['unresolved_count'].sum())}"]
+
+    st.download_button(
+        "⬇️ Download this brief (Markdown)",
+        data="\n".join(lines),
+        file_name=f"ops_brief_{pd.Timestamp.now():%Y%m%d}.md",
+        mime="text/markdown",
+    )
+    st.caption("The brief regenerates from whatever data source and scoring "
+               "weights are active — change the sliders and it rewrites itself.")
+
+# ------------------------------------------------------------------- footer
+st.markdown("""
+<div class="appfooter">
+  Built by <a href="https://www.linkedin.com/in/riddhimandeka">Riddhiman Deka</a>
+  · SQL + Python + Streamlit + FastAPI · Portfolio demonstration project —
+  not affiliated with any delivery platform
+</div>
+""", unsafe_allow_html=True)

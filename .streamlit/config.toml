@@ -1,7 +1,8 @@
 [theme]
-# DoorDash-inspired palette: red accent on a clean white canvas
-primaryColor = "#EB1700"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F7F5F3"
-textColor = "#191919"
+# Dark SaaS console look: navy panels, light text, red brand accent
+base = "dark"
+primaryColor = "#FF4438"
+backgroundColor = "#0B1220"
+secondaryBackgroundColor = "#141D2F"
+textColor = "#E7ECF5"
 font = "sans serif"

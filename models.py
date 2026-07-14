@@ -75,8 +75,13 @@ def validate_columns(df: pd.DataFrame, required: list[str], label: str) -> list[
 # 1. Friction scores
 # ---------------------------------------------------------------------------
 
-def compute_friction_scores(merchants: pd.DataFrame, issues: pd.DataFrame) -> pd.DataFrame:
+def compute_friction_scores(merchants: pd.DataFrame, issues: pd.DataFrame,
+                            weights: dict | None = None) -> pd.DataFrame:
     """Weighted 0-100 friction score per merchant.
+
+    `weights` overrides the default WEIGHTS (same keys); any mix of values
+    works — they're normalized to sum to 1, so sliders in the UI can pass
+    raw values.
 
     Components (each normalized to 0-1 against fixed caps, then weighted):
       frequency  — issues per month on platform
@@ -86,6 +91,10 @@ def compute_friction_scores(merchants: pd.DataFrame, issues: pd.DataFrame) -> pd
                    (a merchant with issues but nothing ever resolved gets 1.0)
       trend      — order decline; positive/flat trends contribute 0
     """
+    w = dict(weights) if weights else dict(WEIGHTS)
+    total_w = sum(w.values()) or 1.0
+    w = {k: v / total_w for k, v in w.items()}
+
     m = merchants.copy()
 
     if issues.empty:
@@ -133,11 +142,11 @@ def compute_friction_scores(merchants: pd.DataFrame, issues: pd.DataFrame) -> pd
     m["comp_trend"] = (100 * trend).round(1)
 
     m["friction_score"] = (
-        100 * (WEIGHTS["frequency"] * freq
-               + WEIGHTS["severity"] * sev
-               + WEIGHTS["unresolved"] * unres
-               + WEIGHTS["resolution"] * res
-               + WEIGHTS["trend"] * trend)
+        100 * (w["frequency"] * freq
+               + w["severity"] * sev
+               + w["unresolved"] * unres
+               + w["resolution"] * res
+               + w["trend"] * trend)
     ).round(1)
 
     m["risk_tier"] = pd.cut(
@@ -191,11 +200,12 @@ def issue_type_breakdown(issues: pd.DataFrame) -> pd.DataFrame:
 # 3. What-if simulator
 # ---------------------------------------------------------------------------
 
-def simulate_fix(merchants: pd.DataFrame, issues: pd.DataFrame, issue_type: str) -> dict:
+def simulate_fix(merchants: pd.DataFrame, issues: pd.DataFrame, issue_type: str,
+                 weights: dict | None = None) -> dict:
     """If we fixed <issue_type> entirely, how much would average friction improve?"""
-    before = compute_friction_scores(merchants, issues)
+    before = compute_friction_scores(merchants, issues, weights)
     remaining = issues[issues["issue_type"] != issue_type]
-    after = compute_friction_scores(merchants, remaining)
+    after = compute_friction_scores(merchants, remaining, weights)
 
     avg_before = float(before["friction_score"].mean()) if not before.empty else 0.0
     avg_after = float(after["friction_score"].mean()) if not after.empty else 0.0
